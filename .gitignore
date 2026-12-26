@@ -1,3 +1,7 @@
 .venv/
 __pycache__/
 *.ipynb
+# MLflow
+mlruns/
+mlruns.db
+mlflow.db
