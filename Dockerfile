@@ -1,3 +1,4 @@
+
 # Stage 1: Builder
 FROM python:3.12-slim AS builder
 
@@ -12,7 +13,12 @@ RUN uv venv /app/.venv
 
 COPY requirements.txt .
 
+# Install setuptools for pkg_resources compatibility with MLflow
+RUN uv pip install setuptools==69.5.1
+RUN uv pip install sqlalchemy==2.0.27
 RUN uv pip install -r requirements.txt
+
+
 # Stage 2: Runtime
 FROM python:3.12-slim AS runtime
 
@@ -27,7 +33,6 @@ RUN useradd -m appuser
 COPY --from=builder /app/.venv /app/.venv
 
 COPY src/ /app/src/
-COPY data/ /app/data/
 
 RUN mkdir -p /app/artifacts && chown -R appuser:appuser /app
 

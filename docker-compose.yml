@@ -1,0 +1,77 @@
+
+services:
+
+  # ==========================================
+  # SERVICE 1: MINIO (Object Storage)
+  # ==========================================
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: warroom-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - warroom-net
+
+  # ==========================================
+  # SERVICE 2: MLFLOW (Tracking Server)
+  # ==========================================
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: warroom-mlflow
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns_store:/mlflow
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlruns.db
+      --default-artifact-root /mlflow/artifacts
+    networks:
+      - warroom-net
+
+  # ==========================================
+  # SERVICE 3: MODEL API (FastAPI)
+  # ==========================================
+  model-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: warroom-api
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_PATH: /app/artifacts/model.pkl
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+    depends_on:
+      - mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - warroom-net
+
+# ==========================================
+# NETWORKS & VOLUMES
+# ==========================================
+networks:
+  warroom-net:
+    driver: bridge
+
+volumes:
+  minio_data:

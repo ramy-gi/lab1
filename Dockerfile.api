@@ -1,0 +1,66 @@
+
+# ==========================================
+# STAGE 1: BUILDER
+# ==========================================
+FROM python:3.11-slim AS builder
+
+WORKDIR /app
+
+# Install uv package manager
+RUN pip install --no-cache-dir uv
+
+# Create virtual environment
+RUN uv venv /app/.venv
+
+# Install Python dependencies
+COPY requirements.txt .
+
+# Install setuptools for MLflow compatibility
+RUN uv pip install \
+    --python /app/.venv/bin/python \
+    --no-cache \
+    setuptools==69.5.1
+
+# Install project dependencies
+RUN uv pip install \
+    --python /app/.venv/bin/python \
+    --no-cache \
+    -r requirements.txt
+
+
+# ==========================================
+# STAGE 2: RUNTIME
+# ==========================================
+FROM python:3.11-slim AS runtime
+
+WORKDIR /app
+
+# Install system dependency required by XGBoost
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root application user
+RUN useradd --create-home appuser
+
+# Copy virtual environment from builder
+COPY --from=builder /app/.venv /app/.venv
+
+# Copy application source code
+COPY src/ /app/src/
+
+# Create artifact directory
+RUN mkdir -p /app/artifacts \
+    && chown -R appuser:appuser /app
+
+# Use non-root user
+USER appuser
+
+# Activate virtual environment
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Expose FastAPI port
+EXPOSE 8000
+
+# Start FastAPI application
+CMD ["python", "-m", "uvicorn", "src.predict:app", "--host", "0.0.0.0", "--port", "8000"]
